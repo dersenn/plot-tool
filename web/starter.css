@@ -1,0 +1,373 @@
+/* Starter — minimal defaults for small tools.
+   Generated from the "Starter" design system. Scale: every value a multiple of 3 in rem;
+   base unit 0.75rem = 12px. Hairlines stay 1px.
+   Theme: follows the OS; force one with <html data-theme="light|dark">. */
+
+/* ---------- Tokens ---------- */
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #dddddd;
+  --sel: var(--fg);
+  --selfg: var(--bg);
+  --err: #b00020;
+  --danger: #c62828;
+  --ok: #1a7f37;
+
+  /* Scale dials. Multiply every size while keeping the ratios.
+     Space follows type unless you give it its own number. Only effective on :root. */
+  --type-scale: 1;
+  --space-scale: var(--type-scale);
+  /* Tools use 1. For a page, raise it here, or only on larger screens:
+     @media (min-width: 48rem) { :root { --type-scale: 1.2; } } */
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Font sizes */
+  --text-75: calc(0.75rem * var(--type-scale));
+  --text-90: calc(0.9rem * var(--type-scale));
+  --text-105: calc(1.05rem * var(--type-scale));
+  --text-120: calc(1.2rem * var(--type-scale));
+  --text-150: calc(1.5rem * var(--type-scale));
+  --text-180: calc(1.8rem * var(--type-scale));
+  --text-240: calc(2.4rem * var(--type-scale));
+  --text-300: calc(3rem * var(--type-scale));
+  /* Line heights */
+  --leading-text: 1.5;
+  --leading-tight: 1.2;
+  /* Letter-spacing */
+  --tracking-15: 0.015em;
+  --tracking-30: 0.03em;
+  --tracking-45: 0.045em;
+  /* Spacing */
+  --space-15: calc(0.15rem * var(--space-scale));
+  --space-30: calc(0.3rem * var(--space-scale));
+  --space-45: calc(0.45rem * var(--space-scale));
+  --space-60: calc(0.6rem * var(--space-scale));
+  --space-75: calc(0.75rem * var(--space-scale));
+  --space-90: calc(0.9rem * var(--space-scale));
+  --space-120: calc(1.2rem * var(--space-scale));
+  --space-180: calc(1.8rem * var(--space-scale));
+  --space-240: calc(2.4rem * var(--space-scale));
+  --space-360: calc(3.6rem * var(--space-scale));
+  /* Space after text blocks (p, headings, labels, legends, hints). Change once to loosen or tighten. */
+  --space-after: var(--space-30);
+  /* Radius */
+  --radius: calc(0.3rem * var(--space-scale));
+  /* Sizes */
+  --measure: calc(36rem * var(--type-scale));
+  --control-height: calc(2.4rem * var(--type-scale));
+  --check-size: calc(1.2rem * var(--type-scale));
+  --field-min: calc(4.8rem * var(--type-scale));
+  --focus-width: 0.15rem;
+  --focus-offset: 0.15rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #161616;
+    --fg: #eeeeee;
+    --muted: #9a9a9a;
+    --line: #333333;
+    --sel: var(--fg);
+    --selfg: var(--bg);
+    --err: #ff6b7a;
+    --danger: #c62828;
+    --ok: #4fbf6a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161616;
+  --fg: #eeeeee;
+  --muted: #9a9a9a;
+  --line: #333333;
+  --sel: var(--fg);
+  --selfg: var(--bg);
+  --err: #ff6b7a;
+  --danger: #c62828;
+  --ok: #4fbf6a;
+}
+
+/* ---------- Base ---------- */
+
+:root { box-sizing: border-box; accent-color: var(--fg); }
+*, *::before, *::after { box-sizing: inherit; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--text-105)/var(--leading-text) var(--font-sans);
+  letter-spacing: var(--tracking-15);
+}
+main { max-width: var(--measure); margin: 0 auto; padding: var(--space-120); }
+h1, h2, h3 { line-height: var(--leading-tight); letter-spacing: 0; }
+h1 { font-size: var(--text-150); margin: 0 0 var(--space-after); }
+h2 { font-size: var(--text-120); margin: 0 0 calc(var(--space-after) * 1.5); } /* bigger size needs a bit more room */
+h3 { font-size: var(--text-105); margin: 0 0 var(--space-after); }
+p { margin: 0 0 var(--space-after); } /* bottom-only; headings set their own gap below */
+section { margin: var(--space-180) 0; }
+small { font-size: var(--text-90); letter-spacing: var(--tracking-30); }
+.fine { font-size: var(--text-75); letter-spacing: var(--tracking-45); }
+.display { font-size: var(--text-300); line-height: var(--leading-tight); font-weight: 700; letter-spacing: 0; margin: 0 0 var(--space-after); }
+/* A big number over a small caption: <div class="stat"><b>12</b> cravings</div> */
+.stat { color: var(--muted); font-size: var(--text-90); letter-spacing: var(--tracking-30); }
+.stat > b { display: block; color: var(--fg); font-size: var(--text-150); line-height: var(--leading-tight); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+/* Buttons */
+button {
+  font: inherit; letter-spacing: inherit; color: inherit; background: none; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: var(--space-45) var(--space-75); min-height: var(--control-height);
+}
+button[aria-pressed="true"] { background: var(--sel); color: var(--selfg); border-color: var(--sel); }
+button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* Form controls */
+input, select, textarea {
+  font: inherit; letter-spacing: inherit; color: inherit; background: none;
+  border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-45) var(--space-60);
+}
+select { background: var(--bg); min-height: var(--control-height); }
+textarea { display: block; min-height: var(--field-min); resize: vertical; }
+::placeholder { color: var(--muted); opacity: 1; }
+input:disabled, select:disabled, textarea:disabled { opacity: .5; cursor: default; }
+input:user-invalid, select:user-invalid, textarea:user-invalid,
+[aria-invalid="true"] { border-color: var(--err); }
+
+/* Checkbox and radio: drawn by hand. An outline in the text colour, filled with sel when checked.
+   Switches (role="switch") and segmented radios have their own rules further down. */
+input[type="checkbox"]:not([role="switch"]), input[type="radio"] {
+  appearance: none; -webkit-appearance: none;
+  width: var(--check-size); height: var(--check-size); margin: 0; padding: 0; flex: none;
+  border: 1px solid currentColor; border-radius: var(--radius); background: transparent;
+  cursor: pointer; vertical-align: -0.125em;
+  transition: background-color .15s cubic-bezier(.4, 0, .2, 1);
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:not([role="switch"]):checked, input[type="radio"]:checked { background-color: var(--sel); }
+/* Indeterminate (set from JS: el.indeterminate = true): a 1px bar across the middle */
+input[type="checkbox"]:not([role="switch"]):indeterminate {
+  background: linear-gradient(currentColor, currentColor) center / 60% 1px no-repeat;
+}
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: default; }
+input[type="range"] { padding: 0; border: 0; }
+input[type="file"] { padding: 0; border: 0; }
+::file-selector-button {
+  font: inherit; letter-spacing: inherit; color: inherit; background: none; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: var(--space-45) var(--space-75); min-height: var(--control-height); margin-right: var(--space-75);
+}
+
+:focus-visible { outline: var(--focus-width) solid var(--fg); outline-offset: var(--focus-offset); }
+
+label, legend {
+  display: block; margin: var(--space-90) 0 var(--space-after); padding: 0;
+  color: var(--muted); font-size: var(--text-90); letter-spacing: var(--tracking-30);
+}
+/* A label wrapping a checkbox or radio reads as body text, inline with its box */
+label:where(:has(> input[type="checkbox"], > input[type="radio"])) { /* :where keeps it easy to override */
+  display: flex; align-items: center; gap: var(--space-45);
+  margin: var(--space-45) 0; color: var(--fg); font-size: var(--text-105); letter-spacing: var(--tracking-15); cursor: pointer;
+}
+/* Disabled: dim the whole label, text included. The box inside is reset so it doesn't dim twice. */
+label:has(> input[type="checkbox"]:disabled, > input[type="radio"]:disabled) { opacity: .5; cursor: default; }
+label:not(.segmented > label):has(> input[type="checkbox"]:disabled, > input[type="radio"]:disabled) > input { opacity: 1; }
+fieldset { border: 0; margin: var(--space-90) 0 0; padding: 0; min-width: 0; }
+fieldset > legend { margin-top: 0; } /* legends ignore top margin; the fieldset carries it */
+fieldset > legend + * { margin-top: 0; } /* legend margins don't collapse, so the first item would add its own */
+.hint { margin: var(--space-90) 0 var(--space-after); color: var(--muted); font-size: var(--text-90); letter-spacing: var(--tracking-30); }
+/* Right after a control (or a row of them), a hint belongs to it: sit close */
+:is(input, select, textarea, .row) + .hint { margin-top: var(--space-30); }
+/* A row of buttons in a form keeps the same distance as the next field would */
+form > .row { margin-top: var(--space-90); }
+.hint.err { color: var(--err); }
+
+/* ---------- More form elements ---------- */
+
+/* Switch: <label><input type="checkbox" role="switch"> Reminders</label> */
+input[type="checkbox"][role="switch"] {
+  appearance: none; position: relative; cursor: pointer;
+  width: calc(var(--check-size) * 2); height: var(--check-size);
+  border: 1px solid currentColor; border-radius: calc(var(--check-size) / 2); background: var(--bg);
+  transition: background-color .15s, border-color .15s;
+}
+input[type="checkbox"][role="switch"]::before {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: calc(var(--check-size) - 6px); height: calc(var(--check-size) - 6px);
+  border-radius: 50%; background: var(--muted);
+  transition: transform .15s;
+}
+input[type="checkbox"][role="switch"]:checked { background: var(--sel); border-color: var(--sel); }
+input[type="checkbox"][role="switch"]:checked::before { background: var(--selfg); transform: translateX(var(--check-size)); }
+
+/* Segmented: one choice from a few, radios drawn as joined buttons.
+   <div class="segmented"><label><input type="radio" name="v" checked> Day</label>…</div> */
+.segmented { display: inline-flex; }
+.segmented > label:has(> input[type="radio"]) {
+  margin: 0; gap: 0; padding: var(--space-45) var(--space-75); min-height: var(--control-height);
+  border: 1px solid var(--line); position: relative;
+}
+.segmented > label + label { margin-left: -1px; }
+.segmented > label:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.segmented > label:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.segmented > label:has(:checked) { background: var(--sel); color: var(--selfg); border-color: var(--sel); z-index: 1; }
+.segmented > label:has(:focus-visible) { outline: var(--focus-width) solid var(--fg); outline-offset: var(--focus-offset); z-index: 2; }
+.segmented > label:has(:disabled) { opacity: .5; cursor: default; }
+.segmented input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+
+/* Stepper: <div class="stepper"><button type="button" aria-label="Less">−</button><input type="number" value="1"><button type="button" aria-label="More">+</button></div>
+   The buttons need two lines of JS: input.stepDown() / input.stepUp(). */
+.stepper { display: inline-flex; }
+.stepper > * { border-radius: 0; position: relative; }
+.stepper > * + * { margin-left: -1px; }
+.stepper > :first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.stepper > :last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.stepper > :focus-visible { z-index: 1; }
+.stepper > button { min-width: var(--control-height); padding-inline: 0; }
+.stepper > input { width: calc(var(--control-height) * 1.5); text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.stepper > input::-webkit-inner-spin-button,
+.stepper > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Affix: a unit or prefix inside the field. <div class="affix"><span>CHF</span><input inputmode="decimal"></div> */
+.affix { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); }
+.affix.full { display: flex; }
+.affix > input { flex: 1; min-width: 0; border: 0; outline: none; }
+.affix > span { color: var(--muted); padding-inline: var(--space-60); }
+.affix > span:first-child { padding-right: 0; }
+.affix > span:last-child { padding-left: 0; }
+.affix:has(:focus-visible) { outline: var(--focus-width) solid var(--fg); outline-offset: var(--focus-offset); }
+.affix:has(:user-invalid, [aria-invalid="true"]) { border-color: var(--err); }
+
+/* Inline: a field and its button on one line */
+.inline { display: flex; gap: var(--space-45); }
+.inline > input, .inline > .affix { flex: 1; min-width: 0; }
+
+/* Colour: a swatch the height of a control */
+input[type="color"] { width: calc(var(--control-height) * 1.5); height: var(--control-height); padding: var(--space-15); cursor: pointer; }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: calc(var(--radius) / 2); }
+input[type="color"]::-moz-color-swatch { border: 0; border-radius: calc(var(--radius) / 2); }
+
+/* Search keeps the browser's own clear button (Chromium, Safari) */
+input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+
+/* ---------- Status and state ---------- */
+
+/* Progress (a task) and meter (a measure within a range): thin bars in fg on line */
+progress, meter {
+  display: block; width: 100%; height: var(--space-45);
+  appearance: none; -webkit-appearance: none; border: 0; border-radius: var(--radius);
+  background: var(--line); overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--fg); }
+progress::-moz-progress-bar { background: var(--fg); }
+meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 0; height: 100%; }
+meter::-webkit-meter-optimum-value { background: var(--fg); }
+meter::-webkit-meter-suboptimum-value { background: var(--muted); }
+meter::-webkit-meter-even-less-good-value { background: var(--err); }
+meter::-moz-meter-bar { background: var(--fg); }
+meter:-moz-meter-sub-optimum::-moz-meter-bar { background: var(--muted); }
+meter:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--err); }
+
+/* Notice: <p class="notice ok" role="status">Saved.</p> — plain, .ok or .err */
+.notice { margin: 0 0 var(--space-after); padding: var(--space-60) var(--space-75); border: 1px solid var(--line); border-radius: var(--radius); }
+.notice.ok { border-color: var(--ok); color: var(--ok); }
+.notice.err { border-color: var(--err); color: var(--err); }
+
+/* Badge: a small tag for counts or categories */
+.badge {
+  display: inline-block; padding: 0 var(--space-45); vertical-align: middle; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  font-size: var(--text-75); line-height: var(--leading-text); letter-spacing: var(--tracking-45);
+}
+.badge.solid { background: var(--sel); color: var(--selfg); border-color: var(--sel); }
+.badge.ok { border-color: var(--ok); color: var(--ok); }
+.badge.err { border-color: var(--err); color: var(--err); }
+
+/* Empty: the placeholder where a list or table has nothing yet */
+.empty { margin: 0; padding: var(--space-180) var(--space-120); text-align: center; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"]:not([role="switch"]), input[type="radio"],
+  input[type="checkbox"][role="switch"], input[type="checkbox"][role="switch"]::before { transition: none; }
+}
+
+/* ---------- Structure ---------- */
+
+/* List with actions: <ul class="list"><li><span>Item</span><button>×</button></li></ul> */
+.list { list-style: none; margin: 0 0 var(--space-after); padding: 0; }
+.list > li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-75);
+  padding: var(--space-45) 0; border-bottom: 1px solid var(--line);
+}
+.list > li > :first-child { min-width: 0; }
+.list button { min-height: calc(var(--control-height) * 0.75); padding: var(--space-15) var(--space-45); flex: none; }
+
+/* Card: a bordered block to group things */
+.card { margin: 0 0 var(--space-90); padding: var(--space-90); border: 1px solid var(--line); border-radius: var(--radius); }
+.card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+
+/* Dialog: native <dialog>, opened with showModal() */
+dialog {
+  width: min(calc(var(--measure) * 0.75), 100% - var(--space-240));
+  padding: var(--space-120); color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius);
+}
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog > :first-child { margin-top: 0; }
+dialog > :last-child { margin-bottom: 0; }
+.row.end { justify-content: flex-end; }
+
+/* ---------- Text ---------- */
+
+a { color: inherit; text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; text-decoration-color: var(--muted); }
+a:hover { text-decoration-color: currentColor; }
+
+ul, ol { margin: 0 0 var(--space-after); padding-left: var(--space-180); }
+li > :is(ul, ol) { margin-bottom: 0; }
+
+blockquote { margin: 0 0 var(--space-after); padding-left: var(--space-90); border-left: 1px solid var(--muted); }
+
+hr { margin: var(--space-120) 0; border: 0; border-top: 1px solid var(--line); }
+
+code, kbd, pre { font-family: var(--font-mono); letter-spacing: 0; }
+code { font-size: 0.9em; }
+kbd {
+  font-size: 0.9em; padding: 0 var(--space-30); white-space: nowrap;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--radius);
+}
+pre {
+  margin: 0 0 var(--space-after); padding: var(--space-75); overflow-x: auto;
+  font-size: var(--text-90); line-height: var(--leading-text);
+  border: 1px solid var(--line); border-radius: var(--radius);
+}
+pre code { font-size: inherit; }
+
+/* Tables */
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td {
+  text-align: left; padding: var(--space-30) var(--space-45) var(--space-30) 0;
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+
+/* Disclosure */
+details { margin-top: var(--space-90); }
+summary { cursor: pointer; padding: var(--space-45) 0; }
+
+/* Utilities */
+.row { display: flex; flex-wrap: wrap; gap: var(--space-45); }
+.row + .row { margin-top: var(--space-45); }
+.muted { color: var(--muted); }
+.err { color: var(--err); }
+.full { width: 100%; }
+.scroll { overflow-x: auto; }

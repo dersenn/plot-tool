@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plot-tool</title>
+<link rel="stylesheet" href="starter.css">
+<style>
+  /* Denser than the Starter default: base unit 10px, body 14px, controls 32px. */
+  :root { --type-scale: calc(5 / 6); }
+  /* Tool layout on top of Starter: controls left, preview right. */
+  main { max-width: none; display: grid; grid-template-columns: 27rem minmax(0, 1fr); gap: var(--space-180); align-items: start; }
+  aside > section:first-child { margin-top: 0; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--space-45); }
+  .pair .affix { width: 100%; }
+  .affix > input { width: 100%; } /* inputs default to ~20ch, which pushed the pairs wider than the column */
+  /* <details> content sits in a ::details-content box that `*` doesn't match, so box-sizing fell back to content-box */
+  details::details-content { box-sizing: inherit; }
+  .row > .badge { align-self: center; }
+  .jog .affix { width: 6rem; }
+  .stats { display: flex; flex-wrap: wrap; gap: var(--space-90) var(--space-180); margin: 0 0 var(--space-90); }
+  .stats .seed { margin-left: auto; }
+  #preview { margin-bottom: var(--space-180); }
+  #preview { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); }
+  #log { height: 12rem; overflow: auto; white-space: pre-wrap; }
+  #svghost { position: absolute; left: -100000px; top: 0; visibility: hidden; }
+  @media (max-width: 48rem) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<aside>
+  <section>
+    <h1>plot-tool</h1>
+    <div class="row">
+      <button id="connect">Connect</button>
+      <button id="disconnect" disabled>Disconnect</button>
+      <span id="status" class="badge">disconnected</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Machine</h2>
+    <div class="row">
+      <button data-cmd="penUp">Pen up</button>
+      <button data-cmd="penDown">Pen down</button>
+      <button data-cmd="cycle">Cycle down–up</button>
+    </div>
+    <div class="row">
+      <button data-cmd="home">Home → origin</button>
+      <button data-cmd="setOrigin">Set home here</button>
+      <button data-cmd="motorsOff">Motors off</button>
+    </div>
+    <label for="jogStep">Jog</label>
+    <div class="row jog">
+      <div class="affix"><input id="jogStep" type="number" value="10" step="1" size="4"><span>mm</span></div>
+      <button data-jog="-1,0" aria-label="Left">←</button>
+      <button data-jog="1,0" aria-label="Right">→</button>
+      <button data-jog="0,-1" aria-label="Up">↑</button>
+      <button data-jog="0,1" aria-label="Down">↓</button>
+    </div>
+    <p class="hint">Position <span id="pos">0, 0</span> mm. Home is the top-right corner of the travel area; the carriage is assumed there at connect, after Home, or “Set home here”.</p>
+  </section>
+
+  <section>
+    <h2>Document</h2>
+    <input id="file" type="file" accept=".svg,image/svg+xml">
+    <fieldset>
+      <legend>Layers</legend>
+      <div id="layers"><p class="hint">No file loaded.</p></div>
+    </fieldset>
+    <fieldset>
+      <legend>Path order</legend>
+      <label><input id="reorder" type="checkbox" role="switch" checked> Reorder paths</label>
+      <label><input id="allowReverse" type="checkbox" role="switch"> Allow reversing paths</label>
+    </fieldset>
+    <details>
+      <summary>Import settings</summary>
+      <label for="pxPerIn">Unitless / px means</label>
+      <select id="pxPerIn" class="full"><option value="72">1/72 in (Illustrator)</option><option value="96">1/96 in (CSS, Inkscape)</option></select>
+      <div class="pair">
+        <div><label for="step">Sample step</label><div class="affix"><input id="step" type="number" value="0.2" step="0.05"><span>mm</span></div></div>
+        <div><label for="simplify">Simplify</label><div class="affix"><input id="simplify" type="number" value="0.02" step="0.01"><span>mm</span></div></div>
+        <div><label for="joinTol">Join gaps under</label><div class="affix"><input id="joinTol" type="number" value="0.1" step="0.05"><span>mm</span></div></div>
+      </div>
+      <div class="row" style="margin-top: var(--space-90)"><button id="rebuild" disabled>Re-process</button></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Plot</h2>
+    <div class="row">
+      <button id="plot" disabled>Plot</button>
+      <button id="pause" aria-pressed="false" disabled>Pause</button>
+      <button id="stop" class="danger" disabled>Stop</button>
+    </div>
+    <label for="progress">Progress</label>
+    <progress id="progress" value="0" max="1"></progress>
+    <p id="plotStatus" class="hint" aria-live="polite"></p>
+    <p id="summary" class="notice" role="status" hidden></p>
+    <label><input id="showTravel" type="checkbox" role="switch"> Show pen-up moves</label>
+    <details>
+      <summary>Pen and speed</summary>
+      <p id="timingNote" class="hint"></p>
+      <div class="row" style="margin-bottom: var(--space-90)"><button id="resetTiming">Reset learned timing</button></div>
+      <div class="pair">
+        <div><label for="penUpZ">Pen up Z</label><div class="affix"><input id="penUpZ" type="number" value="0.5" step="0.1"><span>mm</span></div></div>
+        <div><label for="penDownZ">Pen down Z</label><div class="affix"><input id="penDownZ" type="number" value="5" step="0.1"><span>mm</span></div></div>
+        <div><label for="feedDown">Feed, pen down</label><div class="affix"><input id="feedDown" type="number" value="2000" step="100"><span>mm/min</span></div></div>
+        <div><label for="feedUp">Feed, pen up</label><div class="affix"><input id="feedUp" type="number" value="8000" step="100"><span>mm/min</span></div></div>
+        <div><label for="zFeed">Z feed</label><div class="affix"><input id="zFeed" type="number" value="5000" step="100"><span>mm/min</span></div></div>
+      </div>
+    </details>
+    <details>
+      <summary>Placement and machine</summary>
+      <div class="pair">
+        <div><label for="offX">Offset X</label><div class="affix"><input id="offX" type="number" value="0" step="1"><span>mm</span></div></div>
+        <div><label for="offY">Offset Y</label><div class="affix"><input id="offY" type="number" value="0" step="1"><span>mm</span></div></div>
+      </div>
+      <p class="hint">The document is placed top right, under home. Offsets nudge it: x to the right, y down.</p>
+      <div class="pair">
+        <div><label for="travelW">Travel W</label><div class="affix"><input id="travelW" type="number" value="297"><span>mm</span></div></div>
+        <div><label for="travelH">Travel H</label><div class="affix"><input id="travelH" type="number" value="430"><span>mm</span></div></div>
+      </div>
+      <label for="axisMap">Axis map</label>
+      <select id="axisMap" class="full">
+        <option value="h">X = x, Y = −y (iDraw H, tested by jogging)</option>
+        <option value="ext">X = −y, Y = −x (derived from extension code)</option>
+        <option value="flip">X = x, Y = y</option>
+      </select>
+    </details>
+  </section>
+</aside>
+
+<div>
+  <div class="stats" id="stats"></div>
+  <p id="warn" class="notice err" role="alert" hidden>Some paths are outside the travel area.</p>
+  <canvas id="preview"></canvas>
+  <h2>Console</h2>
+  <form id="rawForm" class="inline"><input id="raw" placeholder="Raw command, e.g. $QP" autocomplete="off"><button>Send</button></form>
+  <pre id="log"></pre>
+</div>
+</main>
+<div id="svghost"></div>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const log = msg => { const el = $('#log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; };
+
+/* ---------- settings (persisted) ---------- */
+const SETTING_IDS = ['penUpZ','penDownZ','zFeed','feedDown','feedUp','offX','offY','travelW','travelH','axisMap',
+                     'pxPerIn','step','simplify','joinTol','reorder','allowReverse','showTravel','jogStep'];
+const S = () => Object.fromEntries(SETTING_IDS.map(id => {
+  const el = $('#' + id);
+  return [id, el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value];
+}));
+try {
+  const saved = JSON.parse(localStorage.getItem('plot-tool') || '{}');
+  for (const [k, v] of Object.entries(saved)) {
+    const el = $('#' + k); if (!el) continue;
+    if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) continue; // stale option value
+    el.type === 'checkbox' ? el.checked = v : el.value = v;
+  }
+  // Travel used to be stored as 430 × 297; in the operator's view it is 297 wide × 430 tall.
+  if (+$('#travelW').value === 430 && +$('#travelH').value === 297) { $('#travelW').value = 297; $('#travelH').value = 430; }
+} catch {}
+document.addEventListener('change', () => { try { localStorage.setItem('plot-tool', JSON.stringify(S())); } catch {} draw(); });
+
+/* ---------- serial ---------- */
+// DrawCore protocol (from drawcore_serial.py / drawcore_motion.py):
+// 115200 baud, commands end with \r, every command answers "ok" (queries: data line(s), then ok).
+const enc = new TextEncoder();
+const serial = {
+  port: null, writer: null, reader: null, buf: '', pending: null, queue: Promise.resolve(),
+
+  async connect() {
+    this.port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1a86 }] }); // CH340 (1A86:7523 / 1A86:8040)
+    await this.port.open({ baudRate: 115200 });
+    this.writer = this.port.writable.getWriter();
+    this.readLoop();
+  },
+
+  async readLoop() {
+    const dec = new TextDecoder();
+    this.reader = this.port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        this.buf += dec.decode(value, { stream: true });
+        const lines = this.buf.split(/\r\n|\n|\r/);
+        this.buf = lines.pop();
+        for (const l of lines) if (l.trim()) this.onLine(l.trim());
+      }
+    } catch (e) { log('! read: ' + e.message); }
+    finally { this.reader.releaseLock(); }
+  },
+
+  onLine(line) {
+    const p = this.pending;
+    if (!(p?.quiet && /^ok/i.test(line))) log('< ' + line);
+    if (!p) return;
+    if (/^ok/i.test(line)) p.resolve(p.lines);
+    else if (/^(error|alarm)/i.test(line)) p.reject(new Error(line));
+    else p.lines.push(line);
+  },
+
+  // One command in flight at a time; resolves with any data lines before "ok".
+  send(cmd, timeout = 15000, quiet = false) {
+    const p = this.queue.then(() => new Promise((resolve, reject) => {
+      const t = timeout ? setTimeout(() => done(reject, new Error('timeout: ' + cmd)), timeout) : null;
+      const done = (fn, v) => { clearTimeout(t); this.pending = null; fn(v); };
+      this.pending = { quiet, lines: [], resolve: v => done(resolve, v), reject: e => done(reject, e) };
+      if (!quiet) log('> ' + cmd);
+      this.writer.write(enc.encode(cmd + '\r')).catch(e => done(reject, e));
+    }));
+    this.queue = p.catch(() => {});
+    return p;
+  },
+
+  async disconnect() {
+    try { await this.reader?.cancel(); } catch {}
+    try { this.writer?.releaseLock(); } catch {}
+    try { await this.port?.close(); } catch {}
+    this.port = null;
+  },
+};
+
+/* ---------- machine ---------- */
+// Axis map: doc mm (x right, y down) -> G-code X/Y deltas.
+// "idraw" is derived from motion.py (CoreXY steps: m1=x+y, m2=x−y, 100 steps/mm) fed through
+// drawcore_motion.doXYMove, which sends X=−y, Y=−x. Verify with a jog before trusting it.
+// Jog test on the iDraw H A3 (home = top right): G-code X+ = right, Y+ = up, so doc y needs flipping.
+const AXIS_MAPS = { h: (x, y) => [x, -y], ext: (x, y) => [-y, -x], flip: (x, y) => [x, y] };
+const r2 = v => Math.round(v * 100) / 100;
+const fmt = v => (Object.is(r2(v), -0) ? 0 : r2(v)).toFixed(2);
+
+const machine = {
+  pos: { x: 0, y: 0 }, // doc mm, rounded to 0.01
+
+  async moveTo(x, y, quiet = true) {
+    const tx = r2(x), ty = r2(y);
+    const dx = tx - this.pos.x, dy = ty - this.pos.y;
+    if (!dx && !dy) return;
+    const [mx, my] = AXIS_MAPS[S().axisMap](dx, dy);
+    await serial.send(`G1G91X${fmt(mx)}Y${fmt(my)}`, 60000, quiet);
+    this.pos = { x: tx, y: ty };
+    $('#pos').textContent = `${tx.toFixed(1)}, ${ty.toFixed(1)}`;
+  },
+  // Pen = Z axis, absolute. Feed for following XY moves is modal, set right after (as the extension does).
+  async penUp(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penUpZ}F${s.zFeed}`, 15000, quiet); await serial.send(`G1 F${s.feedUp}`, 15000, quiet); },
+  async penDown(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penDownZ}F${s.zFeed}`, 15000, quiet); await serial.send(`G1 F${s.feedDown}`, 15000, quiet); },
+  // Mirrors pen_handling.cycle: lower, dwell 0.5 s (G4 P0.5), raise.
+  async cycle() { await this.penDown(); await serial.send('G4 P0.5'); await this.penUp(); },
+  // Mirrors idraw.py "machine_origin": $H, then G-code X by 297 mm (the left-right travel). Ends top right: confirmed on the iDraw H A3.
+  async home() { await this.penUp(); await serial.send('$H', 120000); await serial.send(`G1G91X${S().travelW}F5000`, 60000); await this.penUp(); this.setOrigin(); },
+  async motorsOff() { await serial.send('$SLP'); },
+  // Coordinates are the travel area seen from the front: x right, y down, (0,0) top left. Home is top right.
+  setOrigin() { const w = S().travelW; this.pos = { x: w, y: 0 }; $('#pos').textContent = `${w.toFixed(1)}, 0.0`; },
+};
+
+/* ---------- SVG -> polylines (doc mm) ---------- */
+let svgText = null, layers = [], paths = [], seed = null;
+
+/** Seed from coding-gallery export metadata (<metadata data-coding-gallery="export">), if any. */
+function readSeed(text) {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const json = doc.querySelector('metadata[data-coding-gallery="export"]')?.textContent;
+  try { return json ? JSON.parse(json).seed ?? null : null; } catch { return null; }
+}
+
+function lenToMm(str, pxPerIn) {
+  const m = /^\s*([\d.eE+-]+)\s*(mm|cm|in|pt|pc|px)?\s*$/.exec(str || '');
+  if (!m) return null;
+  const f = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / pxPerIn }[m[2] || 'px'];
+  return parseFloat(m[1]) * f;
+}
+
+function rdp(pts, tol) {
+  if (pts.length < 3 || tol <= 0) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    let max = 0, idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      // Closed shapes have a == b: fall back to distance from that point.
+      const d = L < 1e-9 ? Math.hypot(pts[i][0] - ax, pts[i][1] - ay)
+                         : Math.abs(dy * (pts[i][0] - ax) - dx * (pts[i][1] - ay)) / L;
+      if (d > max) { max = d; idx = i; }
+    }
+    if (max > tol) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+function loadSvg(text) {
+  const s = S();
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const src = doc.documentElement;
+  if (src.nodeName !== 'svg') throw new Error('not an SVG');
+  const host = $('#svghost');
+  host.replaceChildren(document.importNode(src, true));
+  const svg = host.firstElementChild;
+
+  // Physical size: make 1 CSS px of the root viewport = 1 mm.
+  const vbA = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  let w = lenToMm(svg.getAttribute('width'), s.pxPerIn), h = lenToMm(svg.getAttribute('height'), s.pxPerIn);
+  if (vbA.length === 4) {
+    w ??= vbA[2] * 25.4 / s.pxPerIn; h ??= vbA[3] * 25.4 / s.pxPerIn;
+  } else {
+    if (w == null || h == null) throw new Error('SVG has neither width/height nor viewBox');
+    svg.setAttribute('viewBox', `0 0 ${parseFloat(svg.getAttribute('width'))} ${parseFloat(svg.getAttribute('height'))}`);
+  }
+  svg.setAttribute('width', w); svg.setAttribute('height', h);
+  const rect = svg.getBoundingClientRect();
+
+  // Layers = top-level <g> (Illustrator: id/data-name, Inkscape: inkscape:label).
+  const tops = [...svg.children].filter(c => c.nodeName === 'g');
+  const layerOf = el => { let n = el; while (n.parentNode !== svg) n = n.parentNode; return tops.indexOf(n); };
+  const prevOn = new Map(layers.map(l => [l.name, l.on]));
+  layers = tops.map((g, i) => {
+    const name = g.getAttribute('inkscape:label') || g.getAttribute('data-name') || g.id || `layer ${i + 1}`;
+    return { name, on: prevOn.get(name) ?? true, polylines: [] };
+  });
+  layers.push({ name: '(no layer)', on: prevOn.get('(no layer)') ?? true, polylines: [] });
+
+  const hidden = el => { for (let n = el; n && n !== svg; n = n.parentNode) if (getComputedStyle(n).display === 'none') return true; return false; };
+  const els = [...svg.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')]
+    .filter(e => !e.closest('defs,clipPath,mask,symbol,marker,pattern') && !hidden(e));
+
+  for (const el of els) {
+    const m = el.getScreenCTM();
+    const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1; // local units -> mm
+    const toMm = (x, y) => { const p = new DOMPoint(x, y).matrixTransform(m); return [p.x - rect.left, p.y - rect.top]; };
+    const out = [];
+    const tag = el.nodeName;
+
+    if (tag === 'line') {
+      out.push([toMm(el.x1.baseVal.value, el.y1.baseVal.value), toMm(el.x2.baseVal.value, el.y2.baseVal.value)]);
+    } else if (tag === 'polyline' || tag === 'polygon') {
+      const pts = [...el.points].map(p => toMm(p.x, p.y));
+      if (tag === 'polygon' && pts.length) pts.push(pts[0]);
+      out.push(pts);
+    } else if (tag === 'rect' && !el.rx.baseVal.value && !el.ry.baseVal.value) {
+      const x = el.x.baseVal.value, y = el.y.baseVal.value, W = el.width.baseVal.value, H = el.height.baseVal.value;
+      out.push([toMm(x, y), toMm(x + W, y), toMm(x + W, y + H), toMm(x, y + H), toMm(x, y)]);
+    } else {
+      // Generic: sample along the geometry. A chord longer than 1.5 steps means a jump between subpaths.
+      const len = el.getTotalLength();
+      const stepLocal = s.step / scale;
+      const n = Math.min(Math.max(2, Math.ceil(len / stepLocal) + 1), 200000);
+      let cur = [];
+      for (let i = 0; i < n; i++) {
+        const p = el.getPointAtLength(len * i / (n - 1));
+        const q = toMm(p.x, p.y);
+        const prev = cur[cur.length - 1];
+        if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) > s.step * 1.5) { out.push(cur); cur = []; }
+        cur.push(q);
+      }
+      out.push(cur);
+    }
+    const li = layerOf(el);
+    for (const pl of out) if (pl.length > 1) layers[li < 0 ? layers.length - 1 : li].polylines.push(rdp(pl, s.simplify));
+  }
+  layers = layers.filter(l => l.polylines.length);
+  renderLayerList();
+  return { w, h };
+}
+
+function renderLayerList() {
+  const box = $('#layers');
+  box.replaceChildren(...layers.map(l => {
+    const lab = document.createElement('label');
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: l.on });
+    cb.setAttribute('role', 'switch');
+    cb.onchange = () => { l.on = cb.checked; build(); };
+    const n = Object.assign(document.createElement('span'), { className: 'muted', textContent: `${l.polylines.length}` });
+    lab.append(cb, l.name, n);
+    return lab;
+  }));
+}
+
+/* ---------- ordering ---------- */
+// Direction is kept unless allowReverse: matters for brush pens and where the pen-down blob lands.
+// Pen-up travel is an asymmetric TSP. Greedy nearest-neighbour alone is myopic (grabs mid-page starts,
+// strands the rest), so both the file order and the greedy order get improved by moving single paths
+// to cheaper slots (or-opt). The shortest result wins, so it is never worse than the file order.
+let ORIGIN = [0, 0]; // home, in document coordinates; set in build()
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const head = p => p.rev ? p.pts[p.pts.length - 1] : p.pts[0];
+const tail = p => p.rev ? p.pts[0] : p.pts[p.pts.length - 1];
+
+function travel(seq) {
+  let t = 0, at = ORIGIN;
+  for (const p of seq) { t += dist(at, head(p)); at = tail(p); }
+  return t + dist(at, ORIGIN); // plot ends with a return to origin
+}
+
+function greedy(items, allowReverse) {
+  const left = items.slice(), out = [];
+  let at = ORIGIN;
+  while (left.length) {
+    let best = 0, bestD = Infinity, rev = false;
+    for (let i = 0; i < left.length; i++) {
+      const pts = left[i].pts;
+      const da = dist(at, pts[0]);
+      if (da < bestD) { bestD = da; best = i; rev = false; }
+      if (allowReverse) { const db = dist(at, pts[pts.length - 1]); if (db < bestD) { bestD = db; best = i; rev = true; } }
+    }
+    const it = { pts: left.splice(best, 1)[0].pts, rev };
+    out.push(it); at = tail(it);
+  }
+  return out;
+}
+
+function orOpt(input, allowReverse, deadline) {
+  const seq = input.map(p => ({ ...p }));
+  const endOf = i => i < 0 ? ORIGIN : tail(seq[i]);
+  const startOf = i => i >= seq.length ? ORIGIN : head(seq[i]);
+  let improved = true;
+  while (improved && performance.now() < deadline) {
+    improved = false;
+    for (let i = 0; i < seq.length; i++) {
+      const p = seq[i];
+      const gain = dist(endOf(i - 1), head(p)) + dist(tail(p), startOf(i + 1)) - dist(endOf(i - 1), startOf(i + 1));
+      if (gain < 1e-6) continue;
+      seq.splice(i, 1);
+      let bestCost = gain - 1e-6, bestJ = -1, bestRev = p.rev;
+      for (let j = 0; j <= seq.length; j++) { // insert before index j
+        const a = endOf(j - 1), b = startOf(j), base = dist(a, b);
+        for (const rev of allowReverse ? [false, true] : [p.rev]) {
+          const h = rev ? p.pts[p.pts.length - 1] : p.pts[0], t = rev ? p.pts[0] : p.pts[p.pts.length - 1];
+          const c = dist(a, h) + dist(t, b) - base;
+          if (c < bestCost) { bestCost = c; bestJ = j; bestRev = rev; }
+        }
+      }
+      if (bestJ < 0) seq.splice(i, 0, p);
+      else { p.rev = bestRev; seq.splice(bestJ, 0, p); improved = true; }
+    }
+  }
+  return seq;
+}
+
+function order(polys, joinTol, reorder, allowReverse) {
+  const items = polys.map(pts => ({ pts, rev: false }));
+  let seq = items;
+  if (reorder) {
+    const t0 = performance.now();
+    const cands = [items, orOpt(items, allowReverse, t0 + 1500), orOpt(greedy(items, allowReverse), allowReverse, t0 + 3000)];
+    seq = cands.reduce((a, b) => travel(b) < travel(a) - 1e-6 ? b : a);
+  }
+  const out = seq.map(p => p.rev ? p.pts.slice().reverse() : p.pts.slice());
+  // Join consecutive polylines whose gap is below joinTol (no pen lift).
+  const joined = [];
+  for (const p of out) {
+    const last = joined[joined.length - 1];
+    if (last) {
+      const e = last[last.length - 1];
+      if (Math.hypot(p[0][0] - e[0], p[0][1] - e[1]) <= joinTol) { last.push(...p.slice(1)); continue; }
+    }
+    joined.push(p);
+  }
+  return joined;
+}
+
+let docSize = null;
+// Placement: the document's top-right corner sits at home (top right of the travel area), so an A4
+// portrait sheet starts 210 mm left of home. Offsets nudge it from there (x right, y down).
+const ox = s => s.travelW - (docSize ? docSize.w : 0) + s.offX;
+const oy = s => s.offY;
+function build() {
+  if (!svgText) return;
+  const s = S();
+  if (!layers.length || !docSize) docSize = loadSvg(svgText);
+  ORIGIN = [s.travelW - ox(s), -oy(s)];
+  // Layers plot in document order; reordering happens within a layer.
+  paths = layers.filter(l => l.on).flatMap(l => order(l.polylines, s.joinTol, s.reorder, s.allowReverse));
+  stats();
+  $('#plot').disabled = !serial.port || !paths.length;
+  draw();
+}
+
+/* ---------- time estimate ----------
+   Feed time alone badly underestimates: every pen lift costs Z moves and commands, and every point is a
+   round trip (one command, wait for ok). So finished plots are logged and the overhead is fitted as
+   a·lifts + b·segments (least squares over the last 10 runs). With too little data to separate the two,
+   it falls back to one cost per command (a lift = 5 commands, a segment = 1). */
+const RUNS_KEY = 'plot-tool-runs';
+const loadRuns = () => { try { return JSON.parse(localStorage.getItem(RUNS_KEY) || '[]'); } catch { return []; } };
+const saveRun = r => { try { localStorage.setItem(RUNS_KEY, JSON.stringify([...loadRuns(), r].slice(-10))); } catch {} };
+function timingModel() {
+  const runs = loadRuns().filter(r => r.active > r.feed && r.lifts + r.segs > 0);
+  if (!runs.length) return null;
+  let LL = 0, LS = 0, SS = 0, LO = 0, SO = 0;
+  for (const r of runs) { const o = r.active - r.feed; LL += r.lifts ** 2; LS += r.lifts * r.segs; SS += r.segs ** 2; LO += r.lifts * o; SO += r.segs * o; }
+  const det = LL * SS - LS * LS;
+  let a = NaN, b = NaN;
+  if (runs.length >= 2 && det > 1e-6 * LL * SS) { a = (LO * SS - SO * LS) / det; b = (SO * LL - LO * LS) / det; }
+  if (!(a >= 0 && b >= 0)) {
+    const c = runs.reduce((t, r) => t + r.active - r.feed, 0) / runs.reduce((t, r) => t + 5 * r.lifts + r.segs, 0);
+    a = 5 * c; b = c;
+  }
+  return { a, b, n: runs.length };
+}
+function updateTimingNote() {
+  const m = timingModel();
+  $('#timingNote').textContent = m
+    ? `Estimates learned from ${m.n} plot${m.n === 1 ? '' : 's'}: ${(m.a * 1000).toFixed(0)} ms per pen lift, ${(m.b * 1000).toFixed(1)} ms per segment.`
+    : 'No finished plots yet; estimates count feed time only.';
+}
+
+let lastEst = 0; // seconds, from the last stats() run
+function stats() {
+  const s = S();
+  let down = 0, up = 0, segs = 0, [cx, cy] = [s.travelW - ox(s), -oy(s)], outside = false;
+  for (const p of paths) {
+    up += Math.hypot(p[0][0] - cx, p[0][1] - cy);
+    for (let i = 1; i < p.length; i++) down += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    segs += p.length - 1;
+    for (const [x, y] of p) if (x + ox(s) < 0 || y + oy(s) < 0 || x + ox(s) > s.travelW || y + oy(s) > s.travelH) outside = true;
+    [cx, cy] = p[p.length - 1];
+  }
+  const m = timingModel();
+  const est = (down / s.feedDown + up / s.feedUp) * 60 + (m ? m.a * paths.length + m.b * segs : 0);
+  lastEst = est;
+  const stat = (v, cap) => `<div class="stat"><b>${v}</b>${cap}</div>`;
+  const v = f => docSize ? f() : '–'; // dashes until a document is loaded
+  $('#stats').innerHTML =
+    stat(v(() => `${docSize.w.toFixed(0)} × ${docSize.h.toFixed(0)}`), 'mm document') +
+    stat(v(() => paths.length), 'paths') +
+    stat(v(() => (down / 1000).toFixed(2)), 'm pen down') +
+    stat(v(() => (up / 1000).toFixed(2)), 'm pen up') +
+    stat(v(() => `${m ? '≈' : '≥'} ${clock(est)}`), m ? 'estimated' : 'min, feed only') +
+    `<div class="stat seed"><b>${seed ?? '–'}</b>seed</div>`;
+  $('#warn').hidden = !outside;
+  return outside;
+}
+
+/* ---------- preview ---------- */
+let doneUpTo = 0;
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function draw() {
+  const s = S(), c = $('#preview'), dpr = devicePixelRatio || 1;
+  const k = (c.clientWidth || 600) / s.travelW; // CSS px per mm
+  c.width = s.travelW * k * dpr; c.height = s.travelH * k * dpr;
+  const g = c.getContext('2d');
+  g.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  g.lineWidth = 0.3; g.lineJoin = g.lineCap = 'round';
+  const fg = cssVar('--fg'), muted = cssVar('--muted'), line = cssVar('--line'), err = cssVar('--err');
+  if (!docSize) return;
+  g.translate(ox(s), oy(s));
+  g.strokeStyle = line; g.setLineDash([2, 2]); g.strokeRect(0, 0, docSize.w, docSize.h); g.setLineDash([]);
+  if (s.showTravel) {
+    g.strokeStyle = err; g.globalAlpha = 0.5; g.beginPath(); let [cx, cy] = [s.travelW - ox(s), -oy(s)];
+    for (const p of paths) { g.moveTo(cx, cy); g.lineTo(p[0][0], p[0][1]); [cx, cy] = p[p.length - 1]; }
+    g.stroke(); g.globalAlpha = 1;
+  }
+  paths.forEach((p, i) => {
+    g.strokeStyle = i < doneUpTo ? muted : fg;
+    g.beginPath(); g.moveTo(p[0][0], p[0][1]);
+    for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]);
+    g.stroke();
+  });
+}
+new ResizeObserver(() => draw()).observe($('#preview'));
+
+/* ---------- plot ---------- */
+let paused = false, stopReq = false;
+const clock = sec => {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+const pathLen = p => { let d = 0; for (let j = 1; j < p.length; j++) d += dist(p[j], p[j - 1]); return d; };
+
+async function plot() {
+  const s = S();
+  if (stats() && !confirm('Some paths are outside the travel area. Plot anyway?')) return;
+  stopReq = paused = false; doneUpTo = 0;
+  setPlotting(true);
+  $('#summary').hidden = true;
+
+  const total = paths.reduce((a, p) => a + pathLen(p), 0);
+  const t0 = performance.now();
+  let pausedMs = 0, down = 0, up = 0, lifts = 0, segs = 0, done = 0, outcome = 'Finished', error = null;
+  const active = () => (performance.now() - t0 - pausedMs) / 1000;
+  const live = () => {
+    // Remaining time scales the active time so far by the pen-down distance still to draw.
+    const left = down ? active() * (total - down) / down : null;
+    $('#plotStatus').textContent = `${done} / ${paths.length} paths · ${clock((performance.now() - t0) / 1000)} elapsed`
+      + (left != null ? ` · ~${clock(left)} left` : '') + (paused ? ' · paused' : '');
+  };
+  live();
+  const timer = setInterval(live, 1000);
+
+  try {
+    await machine.penUp();
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i];
+      const start = [p[0][0] + ox(s), p[0][1] + oy(s)];
+      up += dist([machine.pos.x, machine.pos.y], start);
+      await machine.moveTo(start[0], start[1]);
+      await machine.penDown(true); lifts++;
+      for (let j = 1; j < p.length; j++) await machine.moveTo(p[j][0] + ox(s), p[j][1] + oy(s));
+      await machine.penUp(true);
+      down += pathLen(p); segs += p.length - 1;
+      doneUpTo = done = i + 1; $('#progress').value = done / paths.length;
+      if (i % 20 === 0 || i === paths.length - 1) draw();
+      if (paused) {
+        const tp = performance.now();
+        while (paused && !stopReq) await sleep(100);
+        pausedMs += performance.now() - tp;
+      }
+      if (stopReq) { outcome = 'Stopped'; break; }
+    }
+    up += dist([machine.pos.x, machine.pos.y], [s.travelW, 0]);
+    await machine.moveTo(s.travelW, 0); // back home
+  } catch (e) {
+    outcome = 'Failed'; error = e.message; log('! ' + e.message);
+    try { await machine.penUp(); } catch {}
+  }
+
+  clearInterval(timer);
+  $('#plotStatus').textContent = '';
+  const wall = (performance.now() - t0) / 1000;
+  const text = `${outcome} after ${clock(wall)}` + (pausedMs > 1000 ? ` (${clock(pausedMs / 1000)} paused)` : '') + '. '
+    + `${done} of ${paths.length} paths, ${(down / 1000).toFixed(2)} m pen down, ${(up / 1000).toFixed(2)} m pen up, ${lifts} pen lift${lifts === 1 ? "" : "s"}. `
+    + `Estimate was ${timingModel() ? '≈' : '≥'} ${clock(lastEst)}.` + (error ? ` Error: ${error}` : '');
+  const box = $('#summary');
+  box.className = 'notice' + (outcome === 'Finished' ? ' ok' : outcome === 'Failed' ? ' err' : '');
+  box.textContent = text; box.hidden = false;
+  log('= ' + text);
+  if (outcome !== 'Failed' && done > 0) {
+    saveRun({ feed: (down / s.feedDown + up / s.feedUp) * 60, active: wall - pausedMs / 1000, lifts, segs });
+    updateTimingNote(); stats();
+  }
+  setPlotting(false); draw();
+}
+function setPlotting(on) {
+  $('#plot').disabled = on || !paths.length;
+  $('#pause').disabled = $('#stop').disabled = !on;
+  paused = false; $('#pause').setAttribute('aria-pressed', 'false');
+}
+
+/* ---------- UI wiring ---------- */
+const setStatus = (text, on) => { const b = $('#status'); b.textContent = text; b.classList.toggle('solid', !!on); };
+if (!('serial' in navigator)) setStatus('no Web Serial: use Chrome/Edge on localhost');
+
+$('#connect').onclick = async () => {
+  try {
+    await serial.connect();
+    setStatus('connected', true);
+    $('#connect').disabled = true; $('#disconnect').disabled = false;
+    await sleep(300);
+    await serial.send('v').catch(e => log('! ' + e.message)); // version; extension expects "DrawCore..."
+    machine.setOrigin();
+    $('#plot').disabled = !paths.length;
+  } catch (e) { log('! ' + e.message); }
+};
+$('#disconnect').onclick = async () => {
+  await serial.disconnect();
+  setStatus('disconnected');
+  $('#connect').disabled = false; $('#disconnect').disabled = $('#plot').disabled = true;
+};
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => Promise.resolve(machine[b.dataset.cmd]()).catch(e => log('! ' + e.message)));
+document.querySelectorAll('[data-jog]').forEach(b => b.onclick = async () => {
+  const [jx, jy] = b.dataset.jog.split(',').map(Number), st = S().jogStep;
+  try { await machine.penUp(true); await machine.moveTo(machine.pos.x + jx * st, machine.pos.y + jy * st, false); } catch (e) { log('! ' + e.message); }
+});
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  svgText = await f.text(); layers = []; docSize = null; doneUpTo = 0;
+  seed = readSeed(svgText);
+  try { build(); $('#rebuild').disabled = false; } catch (err) { log('! ' + err.message); }
+};
+$('#rebuild').onclick = () => { try { docSize = loadSvg(svgText); build(); } catch (err) { log('! ' + err.message); } };
+['reorder', 'allowReverse', 'joinTol', 'offX', 'offY', 'feedDown', 'feedUp', 'travelW', 'travelH'].forEach(id =>
+  $('#' + id).addEventListener('change', () => { try { build(); } catch (e) { log('! ' + e.message); } }));
+$('#plot').onclick = plot;
+$('#pause').onclick = () => { paused = !paused; $('#pause').setAttribute('aria-pressed', String(paused)); };
+$('#stop').onclick = () => { stopReq = true; };
+$('#rawForm').onsubmit = async e => {
+  e.preventDefault();
+  const v = $('#raw').value.trim(); if (!v) return;
+  try { await serial.send(v); $('#raw').value = ''; } catch (err) { log('! ' + err.message); }
+};
+$('#resetTiming').onclick = () => { try { localStorage.removeItem(RUNS_KEY); } catch {} updateTimingNote(); stats(); };
+machine.setOrigin();
+updateTimingNote();
+stats();
+draw();
+</script>
+</body>
+</html>
