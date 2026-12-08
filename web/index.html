@@ -17,6 +17,8 @@
   /* <details> content sits in a ::details-content box that `*` doesn't match, so box-sizing fell back to content-box */
   details::details-content { box-sizing: inherit; }
   .row > .badge { align-self: center; }
+  button.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }
+  .row.fill > * { flex: 1; }
   .jog .affix { width: 6rem; }
   .stats { display: flex; flex-wrap: wrap; gap: var(--space-90) var(--space-180); margin: 0 0 var(--space-90); }
   .stats .seed { margin-left: auto; }
@@ -40,25 +42,43 @@
   </section>
 
   <section>
+    <h2>Plot</h2>
+    <div class="row fill">
+      <button id="plot" class="primary" disabled>Plot</button>
+      <button id="pause" aria-pressed="false" disabled>Pause</button>
+      <button id="stop" class="danger" disabled>Stop</button>
+    </div>
+    <label for="progress">Progress</label>
+    <progress id="progress" value="0" max="1"></progress>
+    <p id="plotStatus" class="hint" aria-live="polite"></p>
+    <p id="summary" class="notice" role="status" hidden></p>
+    <label><input id="showTravel" type="checkbox" role="switch"> Show pen-up moves</label>
+  </section>
+
+  <section>
     <h2>Machine</h2>
     <div class="row">
       <button data-cmd="penUp">Pen up</button>
       <button data-cmd="penDown">Pen down</button>
       <button data-cmd="cycle">Cycle down–up</button>
+      <button data-cmd="installPen" title="Moves to pen down Z minus pen float. Drop the pen in until it rests on the paper, then clamp.">Install pen</button>
     </div>
     <div class="row">
       <button data-cmd="home">Home → origin</button>
       <button data-cmd="setOrigin">Set home here</button>
       <button data-cmd="motorsOff">Motors off</button>
     </div>
-    <label for="jogStep">Jog</label>
-    <div class="row jog">
-      <div class="affix"><input id="jogStep" type="number" value="10" step="1" size="4"><span>mm</span></div>
-      <button data-jog="-1,0" aria-label="Left">←</button>
-      <button data-jog="1,0" aria-label="Right">→</button>
-      <button data-jog="0,-1" aria-label="Up">↑</button>
-      <button data-jog="0,1" aria-label="Down">↓</button>
-    </div>
+    <details>
+      <summary>Jog</summary>
+      <label for="jogStep">Step</label>
+      <div class="row jog">
+        <div class="affix"><input id="jogStep" type="number" value="10" step="1" size="4"><span>mm</span></div>
+        <button data-jog="-1,0" aria-label="Left">←</button>
+        <button data-jog="1,0" aria-label="Right">→</button>
+        <button data-jog="0,-1" aria-label="Up">↑</button>
+        <button data-jog="0,1" aria-label="Down">↓</button>
+      </div>
+    </details>
     <p class="hint">Position <span id="pos">0, 0</span> mm. Home is the top-right corner of the travel area; the carriage is assumed there at connect, after Home, or “Set home here”.</p>
   </section>
 
@@ -101,9 +121,13 @@
       <div class="pair">
         <div><label for="penUpZ">Pen up Z</label><div class="affix"><input id="penUpZ" type="number" value="0.5" step="0.1"><span>mm</span></div></div>
         <div><label for="penDownZ">Pen down Z</label><div class="affix"><input id="penDownZ" type="number" value="5" step="0.1"><span>mm</span></div></div>
+        <div><label for="penFloat">Pen float</label><div class="affix"><input id="penFloat" type="number" value="1" min="0" step="0.1"><span>mm</span></div></div>
         <div><label for="feedDown">Feed, pen down</label><div class="affix"><input id="feedDown" type="number" value="2000" step="100"><span>mm/min</span></div></div>
         <div><label for="feedUp">Feed, pen up</label><div class="affix"><input id="feedUp" type="number" value="8000" step="100"><span>mm/min</span></div></div>
-        <div><label for="zFeed">Z feed</label><div class="affix"><input id="zFeed" type="number" value="5000" step="100"><span>mm/min</span></div></div>
+        <div><label for="zFeedUp">Z feed, raising</label><div class="affix"><input id="zFeedUp" type="number" value="5000" step="100"><span>mm/min</span></div></div>
+        <div><label for="zFeedDown">Z feed, lowering</label><div class="affix"><input id="zFeedDown" type="number" value="5000" step="100"><span>mm/min</span></div></div>
+        <div><label for="delayUp">Wait after raising</label><div class="affix"><input id="delayUp" type="number" value="0" min="0" step="50"><span>ms</span></div></div>
+        <div><label for="delayDown">Wait after lowering</label><div class="affix"><input id="delayDown" type="number" value="0" min="0" step="50"><span>ms</span></div></div>
       </div>
     </details>
     <details>
@@ -132,22 +156,7 @@
   </section>
 
   <section>
-    <h2>Plot</h2>
-    <div class="row">
-      <button id="plot" disabled>Plot</button>
-      <button id="pause" aria-pressed="false" disabled>Pause</button>
-      <button id="stop" class="danger" disabled>Stop</button>
-    </div>
-    <label for="progress">Progress</label>
-    <progress id="progress" value="0" max="1"></progress>
-    <p id="plotStatus" class="hint" aria-live="polite"></p>
-    <p id="summary" class="notice" role="status" hidden></p>
-    <label><input id="showTravel" type="checkbox" role="switch"> Show pen-up moves</label>
-    <details>
-      <summary>Timing</summary>
-      <p id="timingNote" class="hint"></p>
-      <div class="row"><button id="resetTiming">Reset learned timing</button></div>
-    </details>
+    <h2>Setup</h2>
     <details>
       <summary>Placement and machine</summary>
       <div class="pair">
@@ -165,6 +174,11 @@
         <option value="ext">X = −y, Y = −x (derived from extension code)</option>
         <option value="flip">X = x, Y = y</option>
       </select>
+    </details>
+    <details>
+      <summary>Timing</summary>
+      <p id="timingNote" class="hint"></p>
+      <div class="row"><button id="resetTiming">Reset learned timing</button></div>
     </details>
   </section>
 </aside>
@@ -186,13 +200,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = msg => { const el = $('#log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; };
 
 /* ---------- settings (persisted) ---------- */
-const SETTING_IDS = ['penUpZ','penDownZ','zFeed','feedDown','feedUp','offX','offY','travelW','travelH','axisMap',
+const SETTING_IDS = ['penUpZ','penDownZ','penFloat','zFeedUp','zFeedDown','delayUp','delayDown','feedDown','feedUp','offX','offY','travelW','travelH','axisMap',
                      'pxPerIn','step','simplify','joinTol','reorder','allowReverse','showTravel','jogStep','preset',
                      'depotOn','depotFirst','depotEvery','depotDia','depotRim','depotGap','depotDipZ','depotClearZ',
                      'depotStirR','depotStirTurns','depotDwell','depotOffX','depotOffY'];
 // A tool preset bundles what belongs to the tool in the holder: pen heights, speeds, ink depot.
 // Dish offsets stay global: they correct where the dish sits on the plate, not the tool.
-const PRESET_IDS = ['penUpZ','penDownZ','zFeed','feedDown','feedUp',
+const PRESET_IDS = ['penUpZ','penDownZ','penFloat','zFeedUp','zFeedDown','delayUp','delayDown','feedDown','feedUp',
                     'depotOn','depotFirst','depotEvery','depotDia','depotRim','depotGap','depotDipZ','depotClearZ',
                     'depotStirR','depotStirTurns','depotDwell'];
 const PRESETS_KEY = 'plot-tool-presets';
@@ -211,6 +225,13 @@ const S = () => readFields(SETTING_IDS);
 const persist = () => { try { localStorage.setItem('plot-tool', JSON.stringify(S())); } catch {} };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('plot-tool') || '{}'); } catch {}
+// One Z feed used to serve both directions; split it, and start the new waits at 0.
+const migratePen = o => {
+  if ('zFeed' in o) { o.zFeedUp ??= o.zFeed; o.zFeedDown ??= o.zFeed; delete o.zFeed; }
+  o.delayUp ??= 0; o.delayDown ??= 0;
+  return o;
+};
+migratePen(saved);
 writeFields(saved);
 // Travel used to be stored as 430 × 297; in the operator's view it is 297 wide × 430 tall.
 if (+$('#travelW').value === 430 && +$('#travelH').value === 297) { $('#travelW').value = 297; $('#travelH').value = 430; }
@@ -218,6 +239,7 @@ if (+$('#travelW').value === 430 && +$('#travelH').value === 297) { $('#travelW'
 let presets = null;
 try { presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || 'null'); } catch {}
 const savePresets = () => { try { localStorage.setItem(PRESETS_KEY, JSON.stringify(presets)); } catch {} };
+if (presets) { Object.values(presets).forEach(migratePen); savePresets(); }
 if (!presets || !Object.keys(presets).length) {
   // First run: "Pen" keeps the values in use so far; "Brush" adds the depot (Ø 30 mm dish, 6 mm rim).
   const pen = { ...readFields(PRESET_IDS), depotOn: false };
@@ -319,15 +341,20 @@ const machine = {
     $('#pos').textContent = `${tx.toFixed(1)}, ${ty.toFixed(1)}`;
   },
   // Pen = Z axis, absolute. Feed for following XY moves is modal, set right after (as the extension does).
-  async penUp(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penUpZ}F${s.zFeed}`, 15000, quiet); await serial.send(`G1 F${s.feedUp}`, 15000, quiet); },
-  async penDown(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penDownZ}F${s.zFeed}`, 15000, quiet); await serial.send(`G1 F${s.feedDown}`, 15000, quiet); },
+  // Optional wait after the Z move (pen_delay_up/down in the extension's GUI, though its code never sends it). G4 P is seconds.
+  async penUp(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penUpZ}F${s.zFeedUp}`, 15000, quiet); await this.wait(s.delayUp, quiet); await serial.send(`G1 F${s.feedUp}`, 15000, quiet); },
+  async penDown(quiet = false) { const s = S(); await serial.send(`G1G90 Z${s.penDownZ}F${s.zFeedDown}`, 15000, quiet); await this.wait(s.delayDown, quiet); await serial.send(`G1 F${s.feedDown}`, 15000, quiet); },
+  async wait(ms, quiet = true) { if (ms > 0) await serial.send(`G4 P${ms / 1000}`, 15000 + ms, quiet); },
   // Mirrors pen_handling.cycle: lower, dwell 0.5 s (G4 P0.5), raise.
   async cycle() { await this.penDown(); await serial.send('G4 P0.5'); await this.penUp(); },
   // Mirrors idraw.py "machine_origin": $H, then G-code X by 297 mm (the left-right travel). Ends top right: confirmed on the iDraw H A3.
   async home() { await this.penUp(); await serial.send('$H', 120000); await serial.send(`G1G91X${S().travelW}F5000`, 60000); await this.penUp(); this.setOrigin(); },
   async motorsOff() { await serial.send('$SLP'); },
-  // Absolute Z, then the feed for following XY moves. Smaller Z is higher.
-  async z(z, feed, quiet = true) { await serial.send(`G1G90 Z${z}F${S().zFeed}`, 15000, quiet); await serial.send(`G1 F${feed}`, 15000, quiet); },
+  // Install height: pen down Z minus the float (smaller Z is higher). A pen clamped with its tip on the paper here
+  // lifts its holder off the stop by the float at pen down, so every pen gets the same contact regardless of length.
+  async installPen() { const s = S(); await this.z(s.penDownZ - (s.penFloat || 0), s.feedUp, false, s.zFeedDown); },
+  // Absolute Z, then the feed for following XY moves. Smaller Z is higher, so the Z feed follows the direction.
+  async z(z, feed, quiet = true, zFeed = S().zFeedUp) { await serial.send(`G1G90 Z${z}F${zFeed}`, 15000, quiet); await serial.send(`G1 F${feed}`, 15000, quiet); },
   // Refill: up to clear Z (over the rim), to the dish centre, down to dip Z, stir, dwell, back up to clear Z.
   // Leaves the pen at clear Z, so the move to the next stroke also clears the rim.
   async dip(quiet = true) {
@@ -336,7 +363,7 @@ const machine = {
     const X = ox(s), Y = oy(s);
     await this.z(s.depotClearZ, s.feedUp, quiet);
     await this.moveTo(d.x + X, d.y + Y);
-    await this.z(s.depotDipZ, s.feedDown, quiet);
+    await this.z(s.depotDipZ, s.feedDown, quiet, s.zFeedDown);
     for (const [x, y] of stirPts(d, s)) await this.moveTo(x + X, y + Y);
     if (s.depotDwell > 0) await serial.send(`G4 P${s.depotDwell}`, 15000 + s.depotDwell * 1000, quiet);
     await this.z(s.depotClearZ, s.feedUp, quiet);
@@ -434,19 +461,41 @@ function loadSvg(text) {
       const x = el.x.baseVal.value, y = el.y.baseVal.value, W = el.width.baseVal.value, H = el.height.baseVal.value;
       out.push([toMm(x, y), toMm(x + W, y), toMm(x + W, y + H), toMm(x, y + H), toMm(x, y)]);
     } else {
-      // Generic: sample along the geometry. A chord longer than 1.5 steps means a jump between subpaths.
-      const len = el.getTotalLength();
+      // Generic: sample along the geometry, one subpath at a time, both ends included.
+      // (Sampling the whole path at a fixed step dropped subpaths shorter than a step
+      // and clipped up to a step off every subpath's ends.)
       const stepLocal = s.step / scale;
-      const n = Math.min(Math.max(2, Math.ceil(len / stepLocal) + 1), 200000);
-      let cur = [];
-      for (let i = 0; i < n; i++) {
-        const p = el.getPointAtLength(len * i / (n - 1));
-        const q = toMm(p.x, p.y);
-        const prev = cur[cur.length - 1];
-        if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) > s.step * 1.5) { out.push(cur); cur = []; }
-        cur.push(q);
+      const sample = (g) => {
+        const len = g.getTotalLength();
+        const n = Math.min(Math.max(2, Math.ceil(len / stepLocal) + 1), 200000);
+        const pts = [];
+        for (let i = 0; i < n; i++) { const p = g.getPointAtLength(len * i / (n - 1)); pts.push(toMm(p.x, p.y)); }
+        return pts;
+      };
+      const subpaths = tag === 'path' ? (el.getAttribute('d') || '').split(/(?=[Mm])/).filter(d => d.trim()) : [];
+      if (subpaths.length > 1) {
+        const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        el.parentNode.append(tmp);
+        let cur = null; // current point after the previous subpath
+        for (const [k, d] of subpaths.entries()) {
+          let sd = d.trim();
+          if (sd[0] === 'm' && k > 0 && cur) {
+            // relative moveto: make absolute; further pairs after it are implicit relative linetos
+            const mm = /^m\s*([-+]?[\d.]+(?:e[-+]?\d+)?)[\s,]*([-+]?[\d.]+(?:e[-+]?\d+)?)\s*,?\s*(.*)$/is.exec(sd);
+            if (mm) {
+              const rest = mm[3].trim();
+              sd = `M ${cur.x + +mm[1]} ${cur.y + +mm[2]}` + (rest ? (/^[-+.\d]/.test(rest) ? ' l ' : ' ') + rest : '');
+            }
+          }
+          tmp.setAttribute('d', sd);
+          out.push(sample(tmp));
+          const start = tmp.getPointAtLength(0);
+          cur = /[zZ]\s*$/.test(sd) ? start : tmp.getPointAtLength(tmp.getTotalLength());
+        }
+        tmp.remove();
+      } else {
+        out.push(sample(el));
       }
-      out.push(cur);
     }
     const li = layerOf(el);
     for (const pl of out) if (pl.length > 1) layers[li < 0 ? layers.length - 1 : li].polylines.push(rdp(pl, s.simplify));
@@ -641,6 +690,8 @@ function updateTimingNote() {
     : 'No finished plots yet; estimates count feed time only.';
 }
 
+// Seconds of deliberate waiting per stroke (one lower, one raise); known time, so it is kept out of the fitted overhead.
+const penWaits = s => (Math.max(0, s.delayUp || 0) + Math.max(0, s.delayDown || 0)) / 1000;
 let lastEst = 0; // seconds, from the last stats() run
 function stats() {
   const s = S(), X = ox(s), Y = oy(s);
@@ -660,6 +711,7 @@ function stats() {
   });
   const m = timingModel();
   const est = ((down + dips * stirLen) / s.feedDown + up / s.feedUp) * 60 + dips * Math.max(0, s.depotDwell || 0)
+    + paths.length * penWaits(s)
     + (m ? m.a * (paths.length + dips) + m.b * segs : 0);
   lastEst = est;
   const stat = (v, cap) => `<div class="stat"><b>${v}</b>${cap}</div>`;
@@ -807,14 +859,28 @@ async function plot() {
   box.textContent = text; box.hidden = false;
   log('= ' + text);
   if (outcome !== 'Failed' && done > 0) {
-    const dwell = dips * Math.max(0, s.depotDwell || 0);
+    const dwell = dips * Math.max(0, s.depotDwell || 0) + done * penWaits(s);
     saveRun({ feed: ((down + stirred) / s.feedDown + up / s.feedUp) * 60 + dwell, active: wall - pausedMs / 1000, lifts, segs });
     updateTimingNote(); stats();
   }
   setPlotting(false); draw();
 }
+/* Keep the Mac awake while plotting: a screen wake lock also blocks idle system sleep.
+   The browser drops it when the tab is hidden, so it is re-requested when the tab is visible again. */
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { log('! wake lock: ' + e.message); }
+}
+document.addEventListener('visibilitychange', () => { if (plotting && document.visibilityState === 'visible') keepAwake(true); });
+
 function setPlotting(on) {
   plotting = on;
+  keepAwake(on);
   $('#plot').disabled = on || !paths.length;
   $('#pause').disabled = $('#stop').disabled = !on;
   paused = false; $('#pause').setAttribute('aria-pressed', 'false');
