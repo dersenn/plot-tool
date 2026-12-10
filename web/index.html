@@ -16,14 +16,21 @@
   .affix > input { width: 100%; } /* inputs default to ~20ch, which pushed the pairs wider than the column */
   /* <details> content sits in a ::details-content box that `*` doesn't match, so box-sizing fell back to content-box */
   details::details-content { box-sizing: inherit; }
-  .row > .badge { align-self: center; }
+  .ok { color: var(--ok); }
   button.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }
   .row.fill > * { flex: 1; }
   .jog .affix { width: 6rem; }
   .stats { display: flex; flex-wrap: wrap; gap: var(--space-90) var(--space-180); margin: 0 0 var(--space-90); }
-  .stats .seed { margin-left: auto; }
-  #preview { margin-bottom: var(--space-180); }
-  #preview { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); }
+  /* Connection sits at the right end of the readout row */
+  .stats .conn { margin-left: auto; align-self: center; display: flex; align-items: center; gap: var(--space-75); }
+  /* #stats is re-rendered from JS; display: contents lets its items flow in the same row as the position */
+  #stats { display: contents; }
+  #plotStatus, #summary { margin-top: var(--space-60); } /* both follow the progress bar (never at the same time) */
+  #plotStatus:empty { display: none; }
+  /* Live position reads in full colour, document figures muted */
+  #stats .stat > b { color: var(--muted); }
+  #stats > :first-child { margin-left: var(--space-180); } /* doubles the row gap between position and document figures */
+  #preview { display: block; width: 100%; background: #000; }
   #log { height: 12rem; overflow: auto; white-space: pre-wrap; }
   #svghost { position: absolute; left: -100000px; top: 0; visibility: hidden; }
   @media (max-width: 48rem) { main { grid-template-columns: 1fr; } }
@@ -33,16 +40,6 @@
 <main>
 <aside>
   <section>
-    <h1>plot-tool</h1>
-    <div class="row">
-      <button id="connect">Connect</button>
-      <button id="disconnect" disabled>Disconnect</button>
-      <span id="status" class="badge">disconnected</span>
-    </div>
-  </section>
-
-  <section>
-    <h2>Plot</h2>
     <div class="row fill">
       <button id="plot" class="primary" disabled>Plot</button>
       <button id="pause" aria-pressed="false" disabled>Pause</button>
@@ -50,41 +47,27 @@
     </div>
     <label for="progress">Progress</label>
     <progress id="progress" value="0" max="1"></progress>
-    <p id="plotStatus" class="hint" aria-live="polite"></p>
+    <div id="plotStatus" class="stats" aria-live="polite"></div>
     <p id="summary" class="notice" role="status" hidden></p>
-    <label><input id="showTravel" type="checkbox" role="switch"> Show pen-up moves</label>
   </section>
 
   <section>
     <h2>Machine</h2>
-    <div class="row">
+    <div class="row fill">
+      <button data-cmd="installPen" title="Moves to pen down Z minus pen float. Drop the pen in until it rests on the paper, then clamp.">Install pen</button>
       <button data-cmd="penUp">Pen up</button>
       <button data-cmd="penDown">Pen down</button>
-      <button data-cmd="cycle">Cycle down–up</button>
-      <button data-cmd="installPen" title="Moves to pen down Z minus pen float. Drop the pen in until it rests on the paper, then clamp.">Install pen</button>
+      <button data-cmd="home" title="Move to the home position (top right)">Home</button>
     </div>
     <div class="row">
-      <button data-cmd="home">Home → origin</button>
-      <button data-cmd="setOrigin">Set home here</button>
+      <button data-cmd="cycle">Cycle down–up</button>
       <button data-cmd="motorsOff">Motors off</button>
     </div>
-    <details>
-      <summary>Jog</summary>
-      <label for="jogStep">Step</label>
-      <div class="row jog">
-        <div class="affix"><input id="jogStep" type="number" value="10" step="1" size="4"><span>mm</span></div>
-        <button data-jog="-1,0" aria-label="Left">←</button>
-        <button data-jog="1,0" aria-label="Right">→</button>
-        <button data-jog="0,-1" aria-label="Up">↑</button>
-        <button data-jog="0,1" aria-label="Down">↓</button>
-      </div>
-    </details>
-    <p class="hint">Position <span id="pos">0, 0</span> mm. Home is the top-right corner of the travel area; the carriage is assumed there at connect, after Home, or “Set home here”.</p>
   </section>
 
   <section>
     <h2>Document</h2>
-    <input id="file" type="file" accept=".svg,image/svg+xml">
+    <input id="file" class="full" type="file" accept=".svg,image/svg+xml">
     <fieldset>
       <legend>Layers</legend>
       <div id="layers"><p class="hint">No file loaded.</p></div>
@@ -93,18 +76,8 @@
       <legend>Path order</legend>
       <label><input id="reorder" type="checkbox" role="switch" checked> Reorder paths</label>
       <label><input id="allowReverse" type="checkbox" role="switch"> Allow reversing paths</label>
+      <label><input id="showTravel" type="checkbox" role="switch"> Show pen-up moves</label>
     </fieldset>
-    <details>
-      <summary>Import settings</summary>
-      <label for="pxPerIn">Unitless / px means</label>
-      <select id="pxPerIn" class="full"><option value="72">1/72 in (Illustrator)</option><option value="96">1/96 in (CSS, Inkscape)</option></select>
-      <div class="pair">
-        <div><label for="step">Sample step</label><div class="affix"><input id="step" type="number" value="0.2" step="0.05"><span>mm</span></div></div>
-        <div><label for="simplify">Simplify</label><div class="affix"><input id="simplify" type="number" value="0.02" step="0.01"><span>mm</span></div></div>
-        <div><label for="joinTol">Join gaps under</label><div class="affix"><input id="joinTol" type="number" value="0.1" step="0.05"><span>mm</span></div></div>
-      </div>
-      <div class="row" style="margin-top: var(--space-90)"><button id="rebuild" disabled>Re-process</button></div>
-    </details>
   </section>
 
   <section>
@@ -117,7 +90,7 @@
       <button id="presetDelete">Delete</button>
     </div>
     <details>
-      <summary>Pen and speed</summary>
+      <summary>Pen and Speed</summary>
       <div class="pair">
         <div><label for="penUpZ">Pen up Z</label><div class="affix"><input id="penUpZ" type="number" value="0.5" step="0.1"><span>mm</span></div></div>
         <div><label for="penDownZ">Pen down Z</label><div class="affix"><input id="penDownZ" type="number" value="5" step="0.1"><span>mm</span></div></div>
@@ -131,7 +104,7 @@
       </div>
     </details>
     <details>
-      <summary>Ink depot</summary>
+      <summary>Ink Depot</summary>
       <label><input id="depotOn" type="checkbox" role="switch"> Refill from ink dish</label>
       <label><input id="depotFirst" type="checkbox" role="switch" checked> Dip before the first stroke</label>
       <div class="pair">
@@ -156,9 +129,9 @@
   </section>
 
   <section>
-    <h2>Setup</h2>
+    <h2>Advanced Setup</h2>
     <details>
-      <summary>Placement and machine</summary>
+      <summary>Machine and Offsets</summary>
       <div class="pair">
         <div><label for="offX">Offset X</label><div class="affix"><input id="offX" type="number" value="0" step="1"><span>mm</span></div></div>
         <div><label for="offY">Offset Y</label><div class="affix"><input id="offY" type="number" value="0" step="1"><span>mm</span></div></div>
@@ -176,20 +149,46 @@
       </select>
     </details>
     <details>
+      <summary>Jog and Home</summary>
+      <label for="jogStep">Step</label>
+      <div class="row jog">
+        <div class="affix"><input id="jogStep" type="number" value="10" step="1" size="4"><span>mm</span></div>
+        <button data-jog="-1,0" aria-label="Left">←</button>
+        <button data-jog="1,0" aria-label="Right">→</button>
+        <button data-jog="0,-1" aria-label="Up">↑</button>
+        <button data-jog="0,1" aria-label="Down">↓</button>
+        <button data-cmd="setOrigin">Set home here</button>
+      </div>
+    </details>
+    <details>
+      <summary>Import Settings</summary>
+      <label for="pxPerIn">Unitless / px means</label>
+      <select id="pxPerIn" class="full"><option value="72">1/72 in (Illustrator)</option><option value="96">1/96 in (CSS, Inkscape)</option></select>
+      <div class="pair">
+        <div><label for="step">Sample step</label><div class="affix"><input id="step" type="number" value="0.2" step="0.05"><span>mm</span></div></div>
+        <div><label for="simplify">Simplify</label><div class="affix"><input id="simplify" type="number" value="0.02" step="0.01"><span>mm</span></div></div>
+        <div><label for="joinTol">Join gaps under</label><div class="affix"><input id="joinTol" type="number" value="0.1" step="0.05"><span>mm</span></div></div>
+      </div>
+      <div class="row" style="margin-top: var(--space-90)"><button id="rebuild" disabled>Re-process</button></div>
+    </details>
+    <details>
       <summary>Timing</summary>
       <p id="timingNote" class="hint"></p>
       <div class="row"><button id="resetTiming">Reset learned timing</button></div>
     </details>
   </section>
+
+  <section>
+    <h2>Console</h2>
+    <form id="rawForm" class="inline"><input id="raw" placeholder="Raw command, e.g. $QP" autocomplete="off"><button>Send</button></form>
+    <pre id="log"></pre>
+  </section>
 </aside>
 
 <div>
-  <div class="stats" id="stats"></div>
+  <div class="stats"><div class="stat"><b id="posX">0.0</b>x mm</div><div class="stat"><b id="posY">0.0</b>y mm</div><div id="stats"></div><div class="conn"><span id="status" class="err">disconnected</span><button id="connect">Connect</button></div></div>
   <p id="warn" class="notice err" role="alert" hidden>Some paths are outside the travel area.</p>
   <canvas id="preview"></canvas>
-  <h2>Console</h2>
-  <form id="rawForm" class="inline"><input id="raw" placeholder="Raw command, e.g. $QP" autocomplete="off"><button>Send</button></form>
-  <pre id="log"></pre>
 </div>
 </main>
 <div id="svghost"></div>
@@ -328,6 +327,7 @@ const AXIS_MAPS = { h: (x, y) => [x, -y], ext: (x, y) => [-y, -x], flip: (x, y) 
 const r2 = v => Math.round(v * 100) / 100;
 const fmt = v => (Object.is(r2(v), -0) ? 0 : r2(v)).toFixed(2);
 
+const showPos = (x, y) => { $('#posX').textContent = x.toFixed(1); $('#posY').textContent = y.toFixed(1); };
 const machine = {
   pos: { x: 0, y: 0 }, // doc mm, rounded to 0.01
 
@@ -338,7 +338,7 @@ const machine = {
     const [mx, my] = AXIS_MAPS[S().axisMap](dx, dy);
     await serial.send(`G1G91X${fmt(mx)}Y${fmt(my)}`, 60000, quiet);
     this.pos = { x: tx, y: ty };
-    $('#pos').textContent = `${tx.toFixed(1)}, ${ty.toFixed(1)}`;
+    showPos(tx, ty);
   },
   // Pen = Z axis, absolute. Feed for following XY moves is modal, set right after (as the extension does).
   // Optional wait after the Z move (pen_delay_up/down in the extension's GUI, though its code never sends it). G4 P is seconds.
@@ -369,7 +369,7 @@ const machine = {
     await this.z(s.depotClearZ, s.feedUp, quiet);
   },
   // Coordinates are the travel area seen from the front: x right, y down, (0,0) top left. Home is top right.
-  setOrigin() { const w = S().travelW; this.pos = { x: w, y: 0 }; $('#pos').textContent = `${w.toFixed(1)}, 0.0`; },
+  setOrigin() { const w = S().travelW; this.pos = { x: w, y: 0 }; showPos(w, 0); },
 };
 
 /* ---------- SVG -> polylines (doc mm) ---------- */
@@ -722,7 +722,7 @@ function stats() {
     (d ? stat(dips, 'dips') : '') +
     stat(v(() => (down / 1000).toFixed(2)), 'm pen down') +
     stat(v(() => (up / 1000).toFixed(2)), 'm pen up') +
-    stat(v(() => `${m ? '≈' : '≥'} ${clock(est)}`), m ? 'estimated' : 'min, feed only') +
+    stat(v(() => `${m ? '≈' : '≥'} ${clock(est)}`), m ? 'estimated' : 'min, feed only') +
     `<div class="stat seed"><b>${seed ?? '–'}</b>seed</div>`;
   const problems = [];
   if (outside) problems.push('Some paths are outside the travel area.');
@@ -747,10 +747,19 @@ function draw() {
   const g = c.getContext('2d');
   g.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
   g.lineWidth = 0.3; g.lineJoin = g.lineCap = 'round';
-  const fg = cssVar('--fg'), muted = cssVar('--muted'), line = cssVar('--line'), err = cssVar('--err');
+  const muted = cssVar('--muted'), err = cssVar('--err'), ok = cssVar('--ok');
+  const px = 1 / k; // one CSS pixel in mm
+  // Board: black, with 10 mm guides counted from home (top right), so they line up with the offsets.
+  g.fillStyle = '#000'; g.fillRect(0, 0, s.travelW, s.travelH);
+  g.strokeStyle = 'rgb(255 255 255 / .14)'; g.lineWidth = px; g.beginPath();
+  for (let x = s.travelW - 10; x > 0; x -= 10) { g.moveTo(x, 0); g.lineTo(x, s.travelH); }
+  for (let y = 10; y < s.travelH; y += 10) { g.moveTo(0, y); g.lineTo(s.travelW, y); }
+  g.stroke(); g.lineWidth = 0.3;
   if (!docSize) return;
   g.translate(ox(s), oy(s));
-  g.strokeStyle = line; g.setLineDash([2, 2]); g.strokeRect(0, 0, docSize.w, docSize.h); g.setLineDash([]);
+  // Paper stays white whatever the theme, so the ink colours below are fixed too.
+  g.fillStyle = '#fff'; g.fillRect(0, 0, docSize.w, docSize.h);
+  g.strokeStyle = ok; g.lineWidth = px; g.strokeRect(0, 0, docSize.w, docSize.h); g.lineWidth = 0.3;
   const d = s.depotOn ? depotPos(s) : null;
   if (d) {
     g.strokeStyle = muted; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 2 * Math.PI); g.stroke();
@@ -766,7 +775,7 @@ function draw() {
     g.stroke(); g.globalAlpha = 1;
   }
   paths.forEach((p, i) => {
-    g.strokeStyle = i < doneUpTo ? muted : fg;
+    g.strokeStyle = i < doneUpTo ? '#b0b0b0' : '#000';
     g.beginPath(); g.moveTo(p[0][0], p[0][1]);
     for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]);
     g.stroke();
@@ -807,8 +816,10 @@ async function plot() {
   const live = () => {
     // Remaining time scales the active time so far by the pen-down distance still to draw.
     const left = down ? active() * (total - down) / down : null;
-    $('#plotStatus').textContent = `${done} / ${paths.length} paths · ${clock((performance.now() - t0) / 1000)} elapsed`
-      + (left != null ? ` · ~${clock(left)} left` : '') + (paused ? ' · paused' : '');
+    const stat = (v, cap) => `<div class="stat"><b>${v}</b>${cap}</div>`;
+    $('#plotStatus').innerHTML = stat(`${done} / ${paths.length}`, 'paths')
+      + stat(clock((performance.now() - t0) / 1000), paused ? 'elapsed, paused' : 'elapsed')
+      + (left != null ? stat(`~ ${clock(left)}`, 'left') : '');
   };
   live();
   const timer = setInterval(live, 1000);
@@ -853,7 +864,7 @@ async function plot() {
   const text = `${outcome} after ${clock(wall)}` + (pausedMs > 1000 ? ` (${clock(pausedMs / 1000)} paused)` : '') + '. '
     + `${done} of ${paths.length} paths, ${(down / 1000).toFixed(2)} m pen down, ${(up / 1000).toFixed(2)} m pen up, ${lifts} pen lift${lifts === 1 ? '' : 's'}`
     + (dips ? `, ${dips} dip${dips === 1 ? '' : 's'}` : '') + '. '
-    + `Estimate was ${timingModel() ? '≈' : '≥'} ${clock(lastEst)}.` + (error ? ` Error: ${error}` : '');
+    + `Estimate was ${timingModel() ? '≈' : '≥'} ${clock(lastEst)}.` + (error ? ` Error: ${error}` : '');
   const box = $('#summary');
   box.className = 'notice' + (outcome === 'Finished' ? ' ok' : outcome === 'Failed' ? ' err' : '');
   box.textContent = text; box.hidden = false;
@@ -883,32 +894,37 @@ function setPlotting(on) {
   keepAwake(on);
   $('#plot').disabled = on || !paths.length;
   $('#pause').disabled = $('#stop').disabled = !on;
+  $('#connect').disabled = on; // no disconnecting mid-plot: Stop first
   paused = false; $('#pause').setAttribute('aria-pressed', 'false');
   syncButtons();
 }
 
 /* ---------- UI wiring ---------- */
-const setStatus = (text, on) => { const b = $('#status'); b.textContent = text; b.classList.toggle('solid', !!on); };
+const setStatus = (text, on) => { const b = $('#status'); b.textContent = text; b.classList.toggle('ok', !!on); b.classList.toggle('err', !on); };
 if (!('serial' in navigator)) setStatus('no Web Serial: use Chrome/Edge on localhost');
 
-$('#connect').onclick = async () => {
+// One button: Connect (plain) when disconnected, Disconnect (red) when connected.
+const setConnButton = on => { const b = $('#connect'); b.textContent = on ? 'Disconnect' : 'Connect'; b.classList.toggle('danger', on); };
+$('#connect').onclick = () => serial.port?.readable ? disconnect() : connect(); // readable: port set and actually open
+async function connect() {
   try {
     await serial.connect();
     setStatus('connected', true);
-    $('#connect').disabled = true; $('#disconnect').disabled = false;
+    setConnButton(true);
     await sleep(300);
     await serial.send('v').catch(e => log('! ' + e.message)); // version; extension expects "DrawCore..."
     machine.setOrigin();
     $('#plot').disabled = !paths.length;
     syncButtons();
   } catch (e) { log('! ' + e.message); }
-};
-$('#disconnect').onclick = async () => {
+}
+async function disconnect() {
   await serial.disconnect();
   setStatus('disconnected');
-  $('#connect').disabled = false; $('#disconnect').disabled = $('#plot').disabled = true;
+  setConnButton(false);
+  $('#plot').disabled = true;
   syncButtons();
-};
+}
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => Promise.resolve(machine[b.dataset.cmd]()).catch(e => log('! ' + e.message)));
 document.querySelectorAll('[data-jog]').forEach(b => b.onclick = async () => {
   const [jx, jy] = b.dataset.jog.split(',').map(Number), st = S().jogStep;
