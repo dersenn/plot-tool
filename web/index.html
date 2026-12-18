@@ -31,7 +31,9 @@
   #stats .stat > b { color: var(--muted); }
   #stats > :first-child { margin-left: var(--space-180); } /* doubles the row gap between position and document figures */
   #preview { display: block; width: 100%; background: #000; }
+  .anchors { display: grid; grid-template-columns: repeat(3, 3.2rem); gap: var(--space-30); margin-top: var(--space-60); }
   #log { height: 12rem; overflow: auto; white-space: pre-wrap; }
+  body.dragging #file, body.dragging #preview { outline: 2px dashed var(--fg); outline-offset: 2px; }
   #svghost { position: absolute; left: -100000px; top: 0; visibility: hidden; }
   @media (max-width: 48rem) { main { grid-template-columns: 1fr; } }
 </style>
@@ -71,6 +73,24 @@
     <fieldset>
       <legend>Layers</legend>
       <div id="layers"><p class="hint">No file loaded.</p></div>
+    </fieldset>
+    <fieldset>
+      <legend>Placement</legend>
+      <label for="sheet">Sheet on the plate</label>
+      <select id="sheet" class="full">
+        <option value="">Same as document</option>
+        <option value="297x420">A3 portrait</option>
+        <option value="210x297">A4 portrait</option>
+        <option value="297x210">A4 landscape</option>
+        <option value="148x210">A5 portrait</option>
+        <option value="210x148">A5 landscape</option>
+      </select>
+      <div class="anchors">
+        <button data-anchor="0,0" aria-label="Top left" disabled>↖</button><button data-anchor=".5,0" aria-label="Top centre" disabled>↑</button><button data-anchor="1,0" aria-label="Top right" disabled>↗</button>
+        <button data-anchor="0,.5" aria-label="Middle left" disabled>←</button><button data-anchor=".5,.5" aria-label="Centre" disabled>·</button><button data-anchor="1,.5" aria-label="Middle right" disabled>→</button>
+        <button data-anchor="0,1" aria-label="Bottom left" disabled>↙</button><button data-anchor=".5,1" aria-label="Bottom centre" disabled>↓</button><button data-anchor="1,1" aria-label="Bottom right" disabled>↘</button>
+      </div>
+      <p class="hint">The sheet’s top right sits at home. The buttons set Offset X/Y so the document lands in that spot on the sheet; nudge from there in Advanced Setup.</p>
     </fieldset>
     <fieldset>
       <legend>Path order</legend>
@@ -199,7 +219,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = msg => { const el = $('#log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; };
 
 /* ---------- settings (persisted) ---------- */
-const SETTING_IDS = ['penUpZ','penDownZ','penFloat','zFeedUp','zFeedDown','delayUp','delayDown','feedDown','feedUp','offX','offY','travelW','travelH','axisMap',
+const SETTING_IDS = ['penUpZ','penDownZ','penFloat','zFeedUp','zFeedDown','delayUp','delayDown','feedDown','feedUp','offX','offY','sheet','travelW','travelH','axisMap',
                      'pxPerIn','step','simplify','joinTol','reorder','allowReverse','showTravel','jogStep','preset',
                      'depotOn','depotFirst','depotEvery','depotDia','depotRim','depotGap','depotDipZ','depotClearZ',
                      'depotStirR','depotStirTurns','depotDwell','depotOffX','depotOffY'];
@@ -606,6 +626,8 @@ let docSize = null;
 // portrait sheet starts 210 mm left of home. Offsets nudge it from there (x right, y down).
 const ox = s => s.travelW - (docSize ? docSize.w : 0) + s.offX;
 const oy = s => s.offY;
+// Sheet on the plate ("WxH" in mm, or none): only used by quick placement and the preview.
+const sheetSize = s => s.sheet ? s.sheet.split('x').map(Number) : null;
 
 /* ---------- ink depot ---------- */
 // Dish centred under the document, its edge `gap` below the paper. If that leaves the travel area
@@ -755,6 +777,8 @@ function draw() {
   for (let x = s.travelW - 10; x > 0; x -= 10) { g.moveTo(x, 0); g.lineTo(x, s.travelH); }
   for (let y = 10; y < s.travelH; y += 10) { g.moveTo(0, y); g.lineTo(s.travelW, y); }
   g.stroke(); g.lineWidth = 0.3;
+  const sh = sheetSize(s);
+  if (sh) { g.fillStyle = '#fff'; g.fillRect(s.travelW - sh[0], 0, sh[0], sh[1]); }
   if (!docSize) return;
   g.translate(ox(s), oy(s));
   // Paper stays white whatever the theme, so the ink colours below are fixed too.
@@ -793,7 +817,11 @@ const clock = sec => {
 const pathLen = p => { let d = 0; for (let j = 1; j < p.length; j++) d += dist(p[j], p[j - 1]); return d; };
 
 let plotting = false;
-const syncButtons = () => { $('#depotGo').disabled = $('#depotTest').disabled = !(serial.port && docSize) || plotting; };
+const syncButtons = () => {
+  $('#depotGo').disabled = $('#depotTest').disabled = !(serial.port && docSize) || plotting;
+  // Offsets are snapshotted at plot start (see known issues), so no placement while plotting.
+  document.querySelectorAll('[data-anchor]').forEach(b => b.disabled = !docSize || !$('#sheet').value || plotting);
+};
 
 async function plot() {
   const s = S();
@@ -930,12 +958,39 @@ document.querySelectorAll('[data-jog]').forEach(b => b.onclick = async () => {
   const [jx, jy] = b.dataset.jog.split(',').map(Number), st = S().jogStep;
   try { await machine.penUp(true); await machine.moveTo(machine.pos.x + jx * st, machine.pos.y + jy * st, false); } catch (e) { log('! ' + e.message); }
 });
-$('#file').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
+async function loadFile(f) {
+  if (!f) return;
   svgText = await f.text(); layers = []; docSize = null; doneUpTo = 0;
   seed = readSeed(svgText);
   try { build(); $('#rebuild').disabled = false; } catch (err) { log('! ' + err.message); }
-};
+}
+$('#file').onchange = e => loadFile(e.target.files[0]);
+/* Drop an SVG anywhere on the page. The counter keeps the highlight steady while dragging over child elements. */
+let dragDepth = 0;
+const hasFiles = e => [...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); if (++dragDepth === 1) document.body.classList.add('dragging'); });
+addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  const f = [...e.dataTransfer.files].find(f => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name));
+  if (!f) { log('! Not an SVG: ' + (e.dataTransfer.files[0]?.name ?? '?')); return; }
+  const dt = new DataTransfer(); dt.items.add(f); $('#file').files = dt.files; // so the input shows the file name
+  loadFile(f);
+});
+$('#sheet').addEventListener('change', () => syncButtons());
+// Quick placement: offsets that put the document at a corner, edge or centre of the sheet.
+// Anchor 0..1 from left / top. Offsets count from the document's own top right at home.
+document.querySelectorAll('[data-anchor]').forEach(b => b.onclick = () => {
+  const s = S(), sh = sheetSize(s); if (!sh || !docSize) return;
+  const [ax, ay] = b.dataset.anchor.split(',').map(Number), r = v => Math.round(v * 10) / 10 || 0;
+  $('#offX').value = r(-(sh[0] - docSize.w) * (1 - ax));
+  $('#offY').value = r((sh[1] - docSize.h) * ay);
+  if (docSize.w > sh[0] + 0.5 || docSize.h > sh[1] + 0.5) log('! Document is larger than the sheet.');
+  persist();
+  try { build(); } catch (e) { log('! ' + e.message); }
+});
 $('#rebuild').onclick = () => { try { docSize = loadSvg(svgText); build(); } catch (err) { log('! ' + err.message); } };
 ['reorder', 'allowReverse', 'joinTol', 'offX', 'offY', 'feedDown', 'feedUp', 'travelW', 'travelH'].forEach(id =>
   $('#' + id).addEventListener('change', () => { try { build(); } catch (e) { log('! ' + e.message); } }));
