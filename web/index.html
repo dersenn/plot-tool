@@ -286,18 +286,19 @@ const serial = {
   port: null, writer: null, reader: null, buf: '', pending: null, queue: Promise.resolve(),
 
   async connect() {
-    this.port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1a86 }] }); // CH340 (1A86:7523 / 1A86:8040)
-    await this.port.open({ baudRate: 115200 });
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1a86 }] }); // CH340 (1A86:7523 / 1A86:8040)
+    await port.open({ baudRate: 115200 });
+    this.port = port; // set only once open, so `port` doubles as the connected flag
     this.writer = this.port.writable.getWriter();
     this.readLoop();
   },
 
   async readLoop() {
     const dec = new TextDecoder();
-    this.reader = this.port.readable.getReader();
+    const reader = this.reader = this.port.readable.getReader();
     try {
       for (;;) {
-        const { value, done } = await this.reader.read();
+        const { value, done } = await reader.read();
         if (done) break;
         this.buf += dec.decode(value, { stream: true });
         const lines = this.buf.split(/\r\n|\n|\r/);
@@ -305,7 +306,7 @@ const serial = {
         for (const l of lines) if (l.trim()) this.onLine(l.trim());
       }
     } catch (e) { log('! read: ' + e.message); }
-    finally { this.reader.releaseLock(); }
+    finally { reader.releaseLock(); }
   },
 
   onLine(line) {
@@ -322,6 +323,7 @@ const serial = {
     const p = this.queue.then(() => new Promise((resolve, reject) => {
       const t = timeout ? setTimeout(() => done(reject, new Error('timeout: ' + cmd)), timeout) : null;
       const done = (fn, v) => { clearTimeout(t); this.pending = null; fn(v); };
+      if (!this.writer) return done(reject, new Error('not connected: ' + cmd));
       this.pending = { quiet, lines: [], resolve: v => done(resolve, v), reject: e => done(reject, e) };
       if (!quiet) log('> ' + cmd);
       this.writer.write(enc.encode(cmd + '\r')).catch(e => done(reject, e));
@@ -331,10 +333,11 @@ const serial = {
   },
 
   async disconnect() {
+    this.pending?.reject(new Error('disconnected')); // fail an in-flight command now, not after its timeout
     try { await this.reader?.cancel(); } catch {}
     try { this.writer?.releaseLock(); } catch {}
     try { await this.port?.close(); } catch {}
-    this.port = null;
+    this.port = this.writer = this.reader = null;
   },
 };
 
@@ -869,7 +872,7 @@ async function plot() {
       await machine.penUp(true);
       down += pathLen(p); segs += p.length - 1;
       doneUpTo = done = i + 1; $('#progress').value = done / paths.length;
-      if (i % 20 === 0 || i === paths.length - 1) draw();
+      draw(); // full redraw per path; cheap next to plot time. Switch to overdrawing just path i if it ever lags.
       if (paused) {
         const tp = performance.now();
         while (paused && !stopReq) await sleep(100);
@@ -920,7 +923,7 @@ document.addEventListener('visibilitychange', () => { if (plotting && document.v
 function setPlotting(on) {
   plotting = on;
   keepAwake(on);
-  $('#plot').disabled = on || !paths.length;
+  $('#plot').disabled = on || !paths.length || !serial.port;
   $('#pause').disabled = $('#stop').disabled = !on;
   $('#connect').disabled = on; // no disconnecting mid-plot: Stop first
   paused = false; $('#pause').setAttribute('aria-pressed', 'false');
@@ -933,7 +936,7 @@ if (!('serial' in navigator)) setStatus('no Web Serial: use Chrome/Edge on local
 
 // One button: Connect (plain) when disconnected, Disconnect (red) when connected.
 const setConnButton = on => { const b = $('#connect'); b.textContent = on ? 'Disconnect' : 'Connect'; b.classList.toggle('danger', on); };
-$('#connect').onclick = () => serial.port?.readable ? disconnect() : connect(); // readable: port set and actually open
+$('#connect').onclick = () => serial.port ? disconnect() : connect(); // port is non-null only while open (cleared in disconnect)
 async function connect() {
   try {
     await serial.connect();
@@ -946,6 +949,12 @@ async function connect() {
     syncButtons();
   } catch (e) { log('! ' + e.message); }
 }
+// Cable pulled / plotter switched off: the event fires on the port and bubbles to navigator.serial.
+navigator.serial?.addEventListener('disconnect', e => {
+  if (e.target !== serial.port) return;
+  log('! plotter disconnected (unplugged or powered off)');
+  disconnect(); // a running plot fails on its next command and ends with a "Failed" summary
+});
 async function disconnect() {
   await serial.disconnect();
   setStatus('disconnected');
